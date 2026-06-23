@@ -1,0 +1,154 @@
+#include "http.h"
+
+#include <nds.h>
+#include <dswifi9.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netdb.h>
+
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+
+#define RECV_CHUNK 1024
+
+// Error codes (negative). Kept distinct so a failure can be diagnosed on screen.
+enum {
+	HERR_DNS     = -10,
+	HERR_SOCKET  = -11,
+	HERR_CONNECT = -12,
+	HERR_SEND    = -13,
+	HERR_OOM     = -14,
+	HERR_NOHDR   = -20,
+	HERR_STATUS  = -21,
+};
+
+// Read the full raw HTTP response (headers + body) from host:80 path into a
+// malloc'd, NUL-terminated buffer. Reads until the peer closes the connection.
+static int rawGet(const char *host, const char *path, char **out, size_t *out_len) {
+	struct hostent *he = gethostbyname(host);
+	if (!he || !he->h_addr_list || !he->h_addr_list[0]) return HERR_DNS;
+
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	if (s < 0) return HERR_SOCKET;
+
+	struct sockaddr_in sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sin_family = AF_INET;
+	sa.sin_port   = htons(80);
+	sa.sin_addr.s_addr = *(unsigned long *)(he->h_addr_list[0]);
+
+	if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+		closesocket(s);
+		return HERR_CONNECT;
+	}
+
+	char req[1024];
+	int rl = snprintf(req, sizeof(req),
+		"GET %s HTTP/1.1\r\n"
+		"Host: %s\r\n"
+		"User-Agent: MeteoDS/1.0\r\n"
+		"Connection: close\r\n\r\n",
+		path, host);
+	if (send(s, req, rl, 0) < 0) {
+		shutdown(s, 0);
+		closesocket(s);
+		return HERR_SEND;
+	}
+
+	size_t cap = 4096, len = 0;
+	char *buf = (char *)malloc(cap);
+	if (!buf) { shutdown(s, 0); closesocket(s); return HERR_OOM; }
+
+	for (;;) {
+		if (len + RECV_CHUNK + 1 > cap) {
+			cap *= 2;
+			char *g = (char *)realloc(buf, cap);
+			if (!g) { free(buf); shutdown(s, 0); closesocket(s); return HERR_OOM; }
+			buf = g;
+		}
+		int r = recv(s, buf + len, RECV_CHUNK, 0);
+		if (r <= 0) break;          // 0 = closed, <0 = error/done
+		len += (size_t)r;
+	}
+	buf[len] = '\0';
+
+	shutdown(s, 0);
+	closesocket(s);
+
+	*out = buf;
+	*out_len = len;
+	return 0;
+}
+
+int httpGet(const char *url, char **out, size_t *out_len) {
+	*out = NULL;
+	if (out_len) *out_len = 0;
+
+	// --- parse url: skip scheme, split host / path ---
+	const char *p = url;
+	if (strncmp(p, "http://", 7) == 0) p += 7;
+
+	char host[256];
+	const char *slash = strchr(p, '/');
+	size_t hlen = slash ? (size_t)(slash - p) : strlen(p);
+	if (hlen >= sizeof(host)) hlen = sizeof(host) - 1;
+	memcpy(host, p, hlen);
+	host[hlen] = '\0';
+	const char *path = slash ? slash : "/";
+
+	char  *raw    = NULL;
+	size_t rawlen = 0;
+	int rc = rawGet(host, path, &raw, &rawlen);
+	if (rc != 0) return rc;
+
+	// --- split headers / body at the blank line ---
+	char *hdrend = strstr(raw, "\r\n\r\n");
+	if (!hdrend) { free(raw); return HERR_NOHDR; }
+	*hdrend = '\0';                       // terminate the header block for searching
+	char  *body    = hdrend + 4;
+	size_t bodylen = rawlen - (size_t)(body - raw);
+
+	// basic status check: expect "HTTP/1.x 200"
+	if (!strstr(raw, " 200")) { free(raw); return HERR_STATUS; }
+
+	// chunked transfer-encoding? (Open-Meteo always uses it). The value is
+	// lower-case "chunked"; we only searched the (NUL-terminated) headers.
+	bool chunked = (strstr(raw, "chunked") != NULL);
+
+	char  *result;
+	size_t resultlen;
+
+	if (chunked) {
+		result = (char *)malloc(bodylen + 1);
+		if (!result) { free(raw); return HERR_OOM; }
+		size_t o = 0;
+		char *c   = body;
+		char *end = body + bodylen;
+		while (c < end) {
+			char *nl = strstr(c, "\r\n");        // end of the chunk-size line
+			if (!nl) break;
+			long sz = strtol(c, NULL, 16);       // hex chunk size
+			c = nl + 2;
+			if (sz <= 0) break;                  // 0 = final chunk
+			if (c + sz > end) sz = (long)(end - c);
+			memcpy(result + o, c, (size_t)sz);
+			o += (size_t)sz;
+			c += sz;
+			if (c + 2 <= end && c[0] == '\r' && c[1] == '\n') c += 2; // trailing CRLF
+		}
+		result[o] = '\0';
+		resultlen = o;
+	} else {
+		result = (char *)malloc(bodylen + 1);
+		if (!result) { free(raw); return HERR_OOM; }
+		memcpy(result, body, bodylen);
+		result[bodylen] = '\0';
+		resultlen = bodylen;
+	}
+
+	free(raw);
+	*out = result;
+	if (out_len) *out_len = resultlen;
+	return 0;
+}
