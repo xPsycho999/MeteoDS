@@ -5,12 +5,18 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netdb.h>
+#include <sys/ioctl.h>
+#include <sys/select.h>
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 
 #define RECV_CHUNK 1024
+// Longest wait without any progress, in frames (60 per second). The app has one
+// thread, so a server that never answers would otherwise freeze it for good.
+#define TIMEOUT_FRAMES (15 * 60)
 
 // Error codes (negative). Kept distinct so a failure can be diagnosed on screen.
 enum {
@@ -19,9 +25,34 @@ enum {
 	HERR_CONNECT = -12,
 	HERR_SEND    = -13,
 	HERR_OOM     = -14,
+	HERR_TIMEOUT = -15,
 	HERR_NOHDR   = -20,
 	HERR_STATUS  = -21,
 };
+
+// Connect a non-blocking socket, giving up after TIMEOUT_FRAMES.
+static int connectTimeout(int s, const struct sockaddr_in *sa) {
+	if (connect(s, (const struct sockaddr *)sa, sizeof(*sa)) == 0) return 0;
+	if (errno != EINPROGRESS) return HERR_CONNECT;
+
+	for (int waited = 0; waited < TIMEOUT_FRAMES; waited++) {
+		cothread_yield_irq(IRQ_VBLANK);       // lets the WiFi thread run
+		fd_set wr;
+		FD_ZERO(&wr);
+		FD_SET(s, &wr);
+		struct timeval now = { 0, 0 };
+		int r = select(s + 1, NULL, &wr, NULL, &now);
+		if (r < 0) return HERR_CONNECT;
+		if (r > 0) {
+			int err = 0;
+			socklen_t errlen = sizeof(err);
+			if (getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &errlen) < 0 || err != 0)
+				return HERR_CONNECT;
+			return 0;
+		}
+	}
+	return HERR_TIMEOUT;
+}
 
 // Read the full raw HTTP response (headers + body) from host:80 path into a
 // malloc'd, NUL-terminated buffer. Reads until the peer closes the connection.
@@ -38,9 +69,16 @@ static int rawGet(const char *host, const char *path, char **out, size_t *out_le
 	sa.sin_port   = htons(80);
 	sa.sin_addr.s_addr = *(unsigned long *)(he->h_addr_list[0]);
 
-	if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+	int nonblocking = 1;
+	if (ioctl(s, FIONBIO, &nonblocking) < 0) {
 		closesocket(s);
-		return HERR_CONNECT;
+		return HERR_SOCKET;
+	}
+
+	int rc = connectTimeout(s, &sa);
+	if (rc != 0) {
+		closesocket(s);
+		return rc;
 	}
 
 	char req[1024];
@@ -60,6 +98,7 @@ static int rawGet(const char *host, const char *path, char **out, size_t *out_le
 	char *buf = (char *)malloc(cap);
 	if (!buf) { shutdown(s, 0); closesocket(s); return HERR_OOM; }
 
+	int waited = 0;                 // frames since the last received byte
 	for (;;) {
 		if (len + RECV_CHUNK + 1 > cap) {
 			cap *= 2;
@@ -68,8 +107,19 @@ static int rawGet(const char *host, const char *path, char **out, size_t *out_le
 			buf = g;
 		}
 		int r = recv(s, buf + len, RECV_CHUNK, 0);
+		if (r < 0 && errno == EWOULDBLOCK) {
+			if (++waited > TIMEOUT_FRAMES) {
+				free(buf);
+				shutdown(s, 0);
+				closesocket(s);
+				return HERR_TIMEOUT;
+			}
+			cothread_yield_irq(IRQ_VBLANK);
+			continue;
+		}
 		if (r <= 0) break;          // 0 = closed, <0 = error/done
 		len += (size_t)r;
+		waited = 0;
 	}
 	buf[len] = '\0';
 

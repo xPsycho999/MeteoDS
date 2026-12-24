@@ -14,5 +14,8 @@
 // the body before returning, and reads until the server closes the connection
 // (the request sends "Connection: close").
 //
+// Gives up with a negative error code after 15 s without progress, so a dead
+// connection cannot freeze the app.
+//
 // Requires Wifi_InitDefault(WFC_CONNECT) to have succeeded first.
 int httpGet(const char *url, char **out, size_t *out_len);
