@@ -23,7 +23,9 @@ void gfxBeginTop(void) { glBegin2D(); }
 void gfxEndFrame(void) {
 	glEnd2D();
 	glFlush(0);
-	swiWaitForVBlank();
+	// Not swiWaitForVBlank(): dswifi runs in its own thread on this CPU and gets
+	// no time unless the main thread yields.
+	cothread_yield_irq(IRQ_VBLANK);
 }
 
 void gfxGradientV(int x1, int y1, int x2, int y2, int topColor, int bottomColor) {

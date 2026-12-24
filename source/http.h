@@ -17,5 +17,9 @@
 // Gives up with a negative error code after 15 s without progress, so a dead
 // connection cannot freeze the app.
 //
-// Requires Wifi_InitDefault(WFC_CONNECT) to have succeeded first.
+// Connects to WiFi first if needed. After a network error it tries again, at most
+// 3 times in total, and reconnects if needed. Requires wifiInit().
+
+#define HTTP_ERR_NOWIFI (-9)   // no WiFi connection
+
 int httpGet(const char *url, char **out, size_t *out_len);

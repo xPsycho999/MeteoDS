@@ -8,5 +8,6 @@
 bool geoLocateByIP(City *out);
 
 // Look up a place by name via Open-Meteo's geocoding API (German results).
-// Takes the first match. Fills `out` on success, false if nothing found / error.
-bool geoSearchCity(const char *query, City *out);
+// Takes the first match and fills `out` on GEO_FOUND.
+typedef enum { GEO_FOUND, GEO_NOT_FOUND, GEO_NO_CONNECTION } GeoResult;
+GeoResult geoSearchCity(const char *query, City *out);

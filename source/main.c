@@ -16,7 +16,6 @@
 ---------------------------------------------------------------------------------*/
 
 #include <nds.h>
-#include <dswifi9.h>
 #include <fat.h>
 
 #include <stdio.h>
@@ -26,6 +25,7 @@
 #include "weather.h"
 #include "geocode.h"
 #include "config.h"
+#include "wifi.h"
 #include "i18n.h"
 #include "gfx.h"
 #include "theme.h"
@@ -106,13 +106,26 @@ static void persist(AppState *s) {
 	configSave(s->cities, s->nCities, s->active, s->unitF, s->windMs, g_lang);
 }
 
+static void drawTopMsg(const char *msg, const char *hint) {
+	gfxBeginTop();
+	gfxGradientV(0, 0, 255, 191, C15(0x14, 0x1e, 0x3c), C15(0x26, 0x30, 0x49));
+	fontText(8, 90, msg);
+	if (hint) fontText(8, 108, hint);
+	gfxEndFrame();
+}
+
+static bool wifiProgress(int attempt, int attempts) {
+	char msg[48];
+	snprintf(msg, sizeof(msg), tr("Verbinde WLAN... (%d/%d)", "Connecting WiFi... (%d/%d)"), attempt, attempts);
+	drawTopMsg(msg, tr("B = Abbrechen", "B = cancel"));
+	scanKeys();
+	return !(keysDown() & KEY_B);
+}
+
 static void fetchActive(AppState *s) {
 	g_topMsg = tr("Lade Wetter...", "Loading weather...");
 	redrawBottom(s);
-	gfxBeginTop();
-	gfxGradientV(0, 0, 255, 191, C15(0x14, 0x1e, 0x3c), C15(0x26, 0x30, 0x49));
-	fontText(8, 90, g_topMsg);
-	gfxEndFrame();
+	drawTopMsg(g_topMsg, NULL);
 	weatherFetch(&s->cities[s->active], &s->fc);
 	if (s->fc.now.ok) airFetch(&s->cities[s->active], &s->fc.air);
 	g_topMsg = NULL;
@@ -489,10 +502,18 @@ static void doSearch(AppState *s) {
 	snprintf(s->status, sizeof(s->status), tr("Suche \"%.18s\"...", "Searching \"%.18s\"..."), s->kbBuf);
 	redrawBottom(s);
 	City found;
-	if (geoSearchCity(s->kbBuf, &found)) {
+	switch (geoSearchCity(s->kbBuf, &found)) {
+	case GEO_FOUND:
 		s->status[0] = '\0';
 		cityAdd(s, &found);
-	} else snprintf(s->status, sizeof(s->status), tr("\"%.18s\" nicht gefunden", "\"%.18s\" not found"), s->kbBuf);
+		break;
+	case GEO_NOT_FOUND:
+		snprintf(s->status, sizeof(s->status), tr("\"%.18s\" nicht gefunden", "\"%.18s\" not found"), s->kbBuf);
+		break;
+	case GEO_NO_CONNECTION:
+		snprintf(s->status, sizeof(s->status), "%s", tr("Keine Verbindung", "No connection"));
+		break;
+	}
 }
 
 int main(void) {
@@ -505,11 +526,10 @@ int main(void) {
 	memset(&st, 0, sizeof(st));
 	st.tab = TAB_TODAY;
 
-	g_topMsg = tr("Verbinde WLAN...", "Connecting WiFi...");
+	g_topMsg = tr("Starte WLAN...", "Starting WiFi...");
 	redrawBottom(&st);
 	topFrame(&st);
-	bool wifi = Wifi_InitDefault(WFC_CONNECT | WIFI_ATTEMPT_DSI_MODE);
-	if (!wifi) g_topMsg = tr("WLAN fehlgeschlagen", "WiFi failed");
+	wifiInit(wifiProgress);
 
 	Lang lang = g_lang;
 	if (configLoad(st.cities, MAX_CITIES, &st.nCities, &st.active, &st.unitF, &st.windMs, &lang) && st.nCities > 0) {

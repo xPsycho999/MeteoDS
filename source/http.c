@@ -1,4 +1,5 @@
 #include "http.h"
+#include "wifi.h"
 
 #include <nds.h>
 #include <dswifi9.h>
@@ -131,7 +132,7 @@ static int rawGet(const char *host, const char *path, char **out, size_t *out_le
 	return 0;
 }
 
-int httpGet(const char *url, char **out, size_t *out_len) {
+static int httpGetOnce(const char *url, char **out, size_t *out_len) {
 	*out = NULL;
 	if (out_len) *out_len = 0;
 
@@ -201,4 +202,22 @@ int httpGet(const char *url, char **out, size_t *out_len) {
 	*out = result;
 	if (out_len) *out_len = resultlen;
 	return 0;
+}
+
+int httpGet(const char *url, char **out, size_t *out_len) {
+	*out = NULL;
+	if (out_len) *out_len = 0;
+
+	int rc = HTTP_ERR_NOWIFI;
+	for (int attempt = 0; attempt < 3; attempt++) {
+		// After a stalled transfer, a new request on the same connection usually
+		// works. After other network errors, or a second stall, reconnect first.
+		bool reconnect = attempt == 2 || (attempt == 1 && rc != HERR_TIMEOUT);
+		if ((reconnect || !wifiConnected()) && !wifiConnect()) return HTTP_ERR_NOWIFI;
+
+		rc = httpGetOnce(url, out, out_len);
+		if (rc != HERR_DNS && rc != HERR_CONNECT && rc != HERR_SEND && rc != HERR_TIMEOUT)
+			break;
+	}
+	return rc;
 }

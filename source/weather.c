@@ -68,8 +68,11 @@ bool weatherFetch(const City *city, Forecast *out) {
 	size_t len = 0;
 	int ret = httpGet(url, &body, &len);
 	if (ret != 0 || !body) {
-		snprintf(out->now.err, sizeof(out->now.err),
-			tr("Abruf fehlgeschlagen (%d)", "Fetch failed (%d)"), ret);
+		if (ret == HTTP_ERR_NOWIFI)
+			snprintf(out->now.err, sizeof(out->now.err), "%s", tr("Kein WLAN (A = erneut)", "No WiFi (A = retry)"));
+		else
+			snprintf(out->now.err, sizeof(out->now.err),
+				tr("Abruf fehlgeschlagen (%d)", "Fetch failed (%d)"), ret);
 		if (body) free(body);
 		return false;
 	}

@@ -68,7 +68,7 @@ bool geoLocateByIP(City *out) {
 	return ok;
 }
 
-bool geoSearchCity(const char *query, City *out) {
+GeoResult geoSearchCity(const char *query, City *out) {
 	char enc[256];
 	urlEncode(query, enc, sizeof(enc));
 
@@ -80,9 +80,9 @@ bool geoSearchCity(const char *query, City *out) {
 	char *body = NULL;
 	size_t len = 0;
 	if (httpGet(url, &body, &len) != 0 || !body)
-		return false;
+		return GEO_NO_CONNECTION;
 
-	bool ok = false;
+	GeoResult result = GEO_NOT_FOUND;
 	const char *res = strstr(body, "\"results\":");
 	if (res) {
 		double lat, lon;
@@ -91,9 +91,9 @@ bool geoSearchCity(const char *query, City *out) {
 			out->lon = lon;
 			if (!jsonStr(res, "\"name\":", out->name, sizeof(out->name)))
 				snprintf(out->name, sizeof(out->name), "%s", query);
-			ok = true;
+			result = GEO_FOUND;
 		}
 	}
 	free(body);
-	return ok;
+	return result;
 }
