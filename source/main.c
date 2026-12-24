@@ -6,7 +6,6 @@
     Copyright (C) 2026 xPsycho999
     GPL-3.0-or-later. See <https://www.gnu.org/licenses/>.
 
-    --- v1.1 (settings + air quality) ---
     TOP (GL2D, animated): weather view of the active city, units applied at draw
     time. BOTTOM (software 2D bitmap, touch): tabs Heute / 7 Tage / Luft /
     Staedte, a custom QWERTY touch keyboard for city search, and a SELECT
@@ -196,7 +195,7 @@ static void tabHourly(AppState *s, u16 *fb) {
 	const int rainCol = C15(0x57, 0xB2, 0xF2);
 	const int lineCol = C15(0xFF, 0xC8, 0x4a);
 
-	int x0 = 22, x1 = 236;       // leaves room for the last column's centered labels
+	int x0 = 24, x1 = 232;   // leaves room for a 4-char label ("-12°", "100%") at both ends
 	int colW = (n > 1) ? (x1 - x0) / (n - 1) : 0;
 	int baseY = 148, graphTop = 46, graphH = 64;
 
@@ -327,7 +326,7 @@ static void drawSettings(AppState *s, u16 *fb) {
 static void drawCredits(AppState *s, u16 *fb) {
 	(void)s;
 	fontBlit(fb, 256, 8, 8,   COL_WHITE, "MeteoDS");
-	fontBlit(fb, 256, 8, 26,  COL_FAINT, "v1.1");
+	fontBlit(fb, 256, 8, 26,  COL_FAINT, "v1.0.0");
 	fontBlit(fb, 256, 8, 46,  COL_FAINT, tr("Wetter-App f\xC3\xBCr DS/DSi", "Weather app for DS/DSi"));
 
 	fontBlit(fb, 256, 8, 72,   COL_FAINT, tr("Autor", "Author"));
