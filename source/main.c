@@ -396,6 +396,11 @@ static void tabDaily(AppState *s, u16 *fb) {
 	}
 }
 
+static void fmtPm(double v, char *out, size_t cap) {
+	if (v < 0) snprintf(out, cap, "%s", tr("k. A.", "n/a"));
+	else       snprintf(out, cap, "%d \xC2\xB5g/m\xC2\xB3", ri(v));
+}
+
 static void tabAir(AppState *s, u16 *fb) {
 	const AirWx *a = &s->fc.air;
 	char b[32];
@@ -407,9 +412,9 @@ static void tabAir(AppState *s, u16 *fb) {
 	else                fontBlit(fb, 256, 26, 38, COL_FAINT, tr("AQI k. A.", "AQI n/a"));
 
 	fontBlit(fb, 256, 8, 62, COL_FAINT, tr("Feinstaub PM2.5", "Fine dust PM2.5"));
-	snprintf(b, sizeof(b), "%d \xC2\xB5g/m\xC2\xB3", ri(a->pm25)); fontBlit(fb, 256, 160, 62, COL_WHITE, b);
+	fmtPm(a->pm25, b, sizeof(b)); fontBlit(fb, 256, 160, 62, COL_WHITE, b);
 	fontBlit(fb, 256, 8, 82, COL_FAINT, tr("Feinstaub PM10", "Fine dust PM10"));
-	snprintf(b, sizeof(b), "%d \xC2\xB5g/m\xC2\xB3", ri(a->pm10)); fontBlit(fb, 256, 160, 82, COL_WHITE, b);
+	fmtPm(a->pm10, b, sizeof(b)); fontBlit(fb, 256, 160, 82, COL_WHITE, b);
 
 	fontBlit(fb, 256, 8, 108, COL_WHITE, "Pollen");
 	fontBlit(fb, 256, 8, 126, COL_FAINT, tr("Gr\xC3\xA4ser", "Grass")); fontBlit(fb, 256, 120, 126, COL_WHITE, pollenLevel(a->grass));
