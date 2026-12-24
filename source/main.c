@@ -196,9 +196,17 @@ static void tabHourly(AppState *s, u16 *fb) {
 	const int rainCol = C15(0x57, 0xB2, 0xF2);
 	const int lineCol = C15(0xFF, 0xC8, 0x4a);
 
-	int x0 = 22, x1 = 248;
+	int x0 = 22, x1 = 236;       // leaves room for the last column's centered labels
 	int colW = (n > 1) ? (x1 - x0) / (n - 1) : 0;
 	int baseY = 148, graphTop = 46, graphH = 64;
+
+	// Keep the curve above the rain labels: they sit on top of the bars.
+	for (int i = 0; i < n; i++) {
+		int prob = fc->hours[i].precip_prob;
+		if (prob < 20) continue;
+		int room = baseY - (prob * 40) / 100 - 12 - 6 - graphTop;
+		if (room < graphH) graphH = room;
+	}
 
 	double tmn = 1e9, tmx = -1e9;
 	for (int i = 0; i < n; i++) {
@@ -215,7 +223,7 @@ static void tabHourly(AppState *s, u16 *fb) {
 		if (bh > 0) gfxBotRect(cx - 6, baseY - bh, 12, bh, barCol);
 		if (h->precip_prob >= 20) {
 			char pp[8]; snprintf(pp, sizeof(pp), "%d%%", h->precip_prob);
-			fontBlit(fb, 256, cx - 8, baseY - bh - 12, rainCol, pp);
+			fontBlit(fb, 256, cx - fontWidth(pp) / 2, baseY - bh - 12, rainCol, pp);
 		}
 		char hm[8]; fmtHM(h->t, fc->utc_offset, hm, sizeof(hm)); hm[2] = '\0';
 		fontBlit(fb, 256, cx - 8, baseY + 6, COL_FAINT, hm);
@@ -237,7 +245,7 @@ static void tabHourly(AppState *s, u16 *fb) {
 		int cy = graphTop + (int)((1.0 - (fc->hours[i].temp - tmn) / range) * graphH);
 		gfxBotRect(cx - 2, cy - 2, 5, 5, lineCol);
 		char tb[8]; snprintf(tb, sizeof(tb), "%d\xC2\xB0", tDisp(s, fc->hours[i].temp));
-		fontBlit(fb, 256, cx - 8, cy - 18, COL_WHITE, tb);
+		fontBlit(fb, 256, cx - fontWidth(tb) / 2, cy - 18, COL_WHITE, tb);
 	}
 }
 
@@ -482,8 +490,10 @@ static void doSearch(AppState *s) {
 	snprintf(s->status, sizeof(s->status), tr("Suche \"%.18s\"...", "Searching \"%.18s\"..."), s->kbBuf);
 	redrawBottom(s);
 	City found;
-	if (geoSearchCity(s->kbBuf, &found)) cityAdd(s, &found);
-	else snprintf(s->status, sizeof(s->status), tr("\"%.18s\" nicht gefunden", "\"%.18s\" not found"), s->kbBuf);
+	if (geoSearchCity(s->kbBuf, &found)) {
+		s->status[0] = '\0';
+		cityAdd(s, &found);
+	} else snprintf(s->status, sizeof(s->status), tr("\"%.18s\" nicht gefunden", "\"%.18s\" not found"), s->kbBuf);
 }
 
 int main(void) {
