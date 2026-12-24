@@ -61,6 +61,10 @@ Requires the [Wonderful Toolchain](https://wonderful.asie.pl/) with the
 **BlocksDS** package (`wf-pacman -S thirdparty/blocksds-toolchain`) — *not*
 devkitARM/devkitPro, since its dswifi can't do WPA2.
 
+Use BlocksDS **1.24.0**. In tests on a New 3DS, some transfers stalled with
+BlocksDS 2.1.0 (8 of 300), but none with 1.24.0 (0 of 300). The Docker image
+`skylyrac/blocksds:slim-v1.24.0` contains this version.
+
 ```sh
 export WONDERFUL_TOOLCHAIN=/opt/wonderful
 export BLOCKSDS=$WONDERFUL_TOOLCHAIN/thirdparty/blocksds/core
