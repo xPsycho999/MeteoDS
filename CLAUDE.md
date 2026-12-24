@@ -1,4 +1,4 @@
-DS/DSi port of Meteo3DS: check whether weather/geocode fixes apply there too.
+DS/DSi weather app.
 
 - Build: `make` with BlocksDS, not devkitPro (its dswifi has no WPA2). There are no automated tests.
 - `tr()` takes German first, then English. Every UI string needs both.
