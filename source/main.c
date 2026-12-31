@@ -467,7 +467,8 @@ static void redrawBottom(AppState *s) {
 	}
 	if (s->kbActive) { drawKeyboard(s, fb); return; }
 
-	if (s->fc.now.ok) {
+	// The city list reacts to touch, so it must be visible without a forecast too.
+	if (s->fc.now.ok || s->tab == TAB_CITIES) {
 		switch (s->tab) {
 			case TAB_TODAY:  tabToday(s, fb);  break;
 			case TAB_HOURLY: tabHourly(s, fb); break;
