@@ -13,5 +13,6 @@
 // Returns false if no usable config exists (caller falls back to geolocation).
 bool configLoad(City *arr, int maxN, int *count, int *active, bool *unitF, bool *windMs, Lang *lang);
 
-// Save the city list + active index + unit/language prefs. Best-effort (creates dir).
-void configSave(const City *arr, int count, int active, bool unitF, bool windMs, Lang lang);
+// Save the city list + active index + unit/language prefs (creates dir).
+// Returns false when the file could not be written.
+bool configSave(const City *arr, int count, int active, bool unitF, bool windMs, Lang lang);

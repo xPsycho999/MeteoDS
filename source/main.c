@@ -103,7 +103,8 @@ static void redrawBottom(AppState *s);   // fwd
 
 // --- city store actions -------------------------------------------------------
 static void persist(AppState *s) {
-	configSave(s->cities, s->nCities, s->active, s->unitF, s->windMs, g_lang);
+	bool ok = configSave(s->cities, s->nCities, s->active, s->unitF, s->windMs, g_lang);
+	snprintf(s->status, sizeof(s->status), "%s", ok ? "" : tr("Speichern fehlgeschlagen", "Could not save"));
 }
 
 static void drawTopMsg(const char *msg, const char *hint) {
@@ -364,7 +365,6 @@ static void doIpAdd(AppState *s) {
 	City found;
 	if (geoLocateByIP(&found)) {
 		cityAdd(s, &found);
-		s->status[0] = '\0';
 		s->settingsOpen = false;
 	} else {
 		snprintf(s->status, sizeof(s->status), "%s", tr("Standort nicht gefunden", "Location not found"));
@@ -505,7 +505,6 @@ static void doSearch(AppState *s) {
 	City found;
 	switch (geoSearchCity(s->kbBuf, &found)) {
 	case GEO_FOUND:
-		s->status[0] = '\0';
 		cityAdd(s, &found);
 		break;
 	case GEO_NOT_FOUND:

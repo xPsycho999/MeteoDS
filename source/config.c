@@ -1,7 +1,6 @@
 #include "config.h"
 #include "json.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -90,20 +89,22 @@ bool configLoad(City *arr, int maxN, int *count, int *active, bool *unitF, bool 
 	return true;
 }
 
-void configSave(const City *arr, int count, int active, bool unitF, bool windMs, Lang lang) {
+bool configSave(const City *arr, int count, int active, bool unitF, bool windMs, Lang lang) {
 	mkdir(cfgBase(), 0777);
 
 	char path[64];
 	cfgPath(path, sizeof(path));
 
 	FILE *f = fopen(path, "wb");
-	if (!f) return;
+	if (!f) return false;
 	fprintf(f, "{\"active\":%d,\"unitF\":%d,\"windMs\":%d,\"lang\":%d,\"cities\":[",
 		active, unitF ? 1 : 0, windMs ? 1 : 0, (lang == LANG_DE) ? 1 : 0);
 	for (int i = 0; i < count; i++) {
-		fprintf(f, "%s{\"name\":\"%s\",\"lat\":%.4f,\"lon\":%.4f}",
-			i ? "," : "", arr[i].name, arr[i].lat, arr[i].lon);
+		fprintf(f, "%s{\"name\":", i ? "," : "");
+		jsonWriteStr(f, arr[i].name);
+		fprintf(f, ",\"lat\":%.4f,\"lon\":%.4f}", arr[i].lat, arr[i].lon);
 	}
 	fprintf(f, "]}\n");
-	fclose(f);
+	bool ok = !ferror(f);
+	return fclose(f) == 0 && ok;        // the last data is written on close
 }

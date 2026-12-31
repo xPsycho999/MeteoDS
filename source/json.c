@@ -27,3 +27,12 @@ bool jsonStr(const char *from, const char *key, char *out, size_t cap) {
 	out[i] = '\0';
 	return i > 0;
 }
+
+void jsonWriteStr(FILE *f, const char *str) {
+	fputc('\"', f);
+	for (; *str; str++) {
+		if (*str == '\"' || *str == '\\') fputc('\\', f);
+		fputc(*str, f);
+	}
+	fputc('\"', f);
+}
