@@ -10,6 +10,6 @@
 // its value is not a number (null: the API has no value).
 bool jsonNum(const char *from, const char *key, double *out);
 
-// Read a string into out (NUL-terminated, capped). Returns false when nothing
-// was read.
+// Read a string into out (NUL-terminated, capped). Returns false when the key is
+// missing or its value is empty or not a string.
 bool jsonStr(const char *from, const char *key, char *out, size_t cap);

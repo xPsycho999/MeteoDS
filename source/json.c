@@ -17,7 +17,8 @@ bool jsonStr(const char *from, const char *key, char *out, size_t cap) {
 	const char *p = strstr(from, key);
 	if (!p) return false;
 	p += strlen(key);
-	while (*p == ' ' || *p == '\"') p++;        // skip space + opening quote
+	while (*p == ' ') p++;
+	if (*p++ != '\"') return false;             // null or another type
 	size_t i = 0;
 	while (*p && *p != '\"' && i + 1 < cap) {
 		if (*p == '\\' && p[1]) p++;            // pass through escaped char
