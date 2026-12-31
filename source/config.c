@@ -1,4 +1,5 @@
 #include "config.h"
+#include "json.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,27 +21,6 @@ static const char *cfgBase(void) {
 
 static void cfgPath(char *out, size_t cap) {
 	snprintf(out, cap, "%s/config.json", cfgBase());
-}
-
-static bool jsonNum(const char *from, const char *key, double *out) {
-	const char *p = strstr(from, key);
-	if (!p) return false;
-	*out = strtod(p + strlen(key), NULL);
-	return true;
-}
-
-static bool jsonStr(const char *from, const char *key, char *out, size_t cap) {
-	const char *p = strstr(from, key);
-	if (!p) return false;
-	p += strlen(key);
-	while (*p == ' ' || *p == '\"') p++;
-	size_t i = 0;
-	while (*p && *p != '\"' && i + 1 < cap) {
-		if (*p == '\\' && p[1]) p++;
-		out[i++] = *p++;
-	}
-	out[i] = '\0';
-	return i > 0;
 }
 
 bool configLoad(City *arr, int maxN, int *count, int *active, bool *unitF, bool *windMs, Lang *lang) {

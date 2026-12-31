@@ -1,33 +1,11 @@
 #include "geocode.h"
 #include "http.h"
+#include "json.h"
 #include "i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-
-// Read the number following "key": (key includes quotes + colon) into *out.
-static bool jsonNum(const char *from, const char *key, double *out) {
-	const char *p = strstr(from, key);
-	if (!p) return false;
-	*out = strtod(p + strlen(key), NULL);
-	return true;
-}
-
-// Read the string following "key":"..." into out (NUL-terminated, capped).
-static bool jsonStr(const char *from, const char *key, char *out, size_t cap) {
-	const char *p = strstr(from, key);
-	if (!p) return false;
-	p += strlen(key);
-	while (*p == ' ' || *p == '\"') p++;        // skip space + opening quote
-	size_t i = 0;
-	while (*p && *p != '\"' && i + 1 < cap) {
-		if (*p == '\\' && p[1]) p++;            // pass through escaped char
-		out[i++] = *p++;
-	}
-	out[i] = '\0';
-	return i > 0;
-}
 
 // Percent-encode `in` into `out` for use in a URL query value.
 static void urlEncode(const char *in, char *out, size_t cap) {

@@ -1,5 +1,6 @@
 #include "weather.h"
 #include "http.h"
+#include "json.h"
 #include "i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,19 +18,6 @@ static void buildUrl(const City *c, char *url, size_t cap) {
 		"precipitation_probability_max,sunrise,sunset"
 		"&timezone=auto&timeformat=unixtime&forecast_days=7",
 		c->lat, c->lon);
-}
-
-// Read the number after "key": (key includes quotes + colon), searching from `from`.
-// Returns false and leaves *out alone when the key is missing or its value is null.
-static bool getNum(const char *from, const char *key, double *out) {
-	const char *p = strstr(from, key);
-	if (!p) return false;
-	p += strlen(key);
-	char *end;
-	double v = strtod(p, &end);
-	if (end == p) return false;     // "null": the API has no value here
-	*out = v;
-	return true;
 }
 
 // Parse the numeric array after "key":[ ... ] into out[], up to maxN. Returns count.
@@ -78,7 +66,7 @@ bool weatherFetch(const City *city, Forecast *out) {
 	}
 
 	double v;
-	if (getNum(body, "\"utc_offset_seconds\":", &v)) out->utc_offset = (long)v;
+	if (jsonNum(body, "\"utc_offset_seconds\":", &v)) out->utc_offset = (long)v;
 
 	// --- current ---
 	const char *cur = strstr(body, "\"current\":");
@@ -88,16 +76,16 @@ bool weatherFetch(const City *city, Forecast *out) {
 		return false;
 	}
 	CurrentWx *n = &out->now;
-	if (getNum(cur, "\"time\":", &v))                 n->time = (long)v;
-	if (getNum(cur, "\"temperature_2m\":", &v))       n->temp = v;
-	if (getNum(cur, "\"apparent_temperature\":", &v)) n->feels = v;
-	if (getNum(cur, "\"relative_humidity_2m\":", &v)) n->humidity = v;
-	if (getNum(cur, "\"precipitation\":", &v))        n->precip = v;
-	if (getNum(cur, "\"wind_speed_10m\":", &v))       n->wind = v;
-	if (getNum(cur, "\"wind_direction_10m\":", &v))   n->wind_dir = (int)lround(v);
-	if (getNum(cur, "\"uv_index\":", &v))             n->uv = (int)lround(v);
-	if (getNum(cur, "\"weather_code\":", &v))         n->weather_code = (int)lround(v);
-	if (getNum(cur, "\"is_day\":", &v))               n->is_day = (int)lround(v);
+	if (jsonNum(cur, "\"time\":", &v))                 n->time = (long)v;
+	if (jsonNum(cur, "\"temperature_2m\":", &v))       n->temp = v;
+	if (jsonNum(cur, "\"apparent_temperature\":", &v)) n->feels = v;
+	if (jsonNum(cur, "\"relative_humidity_2m\":", &v)) n->humidity = v;
+	if (jsonNum(cur, "\"precipitation\":", &v))        n->precip = v;
+	if (jsonNum(cur, "\"wind_speed_10m\":", &v))       n->wind = v;
+	if (jsonNum(cur, "\"wind_direction_10m\":", &v))   n->wind_dir = (int)lround(v);
+	if (jsonNum(cur, "\"uv_index\":", &v))             n->uv = (int)lround(v);
+	if (jsonNum(cur, "\"weather_code\":", &v))         n->weather_code = (int)lround(v);
+	if (jsonNum(cur, "\"is_day\":", &v))               n->is_day = (int)lround(v);
 
 	// --- hourly (take 24 starting from the current hour) ---
 	const char *hr = strstr(body, "\"hourly\":");
@@ -175,13 +163,13 @@ bool airFetch(const City *city, AirWx *out) {
 	if (!cur) { free(body); return false; }
 
 	double v;
-	if (getNum(cur, "\"european_aqi\":", &v)) out->eu_aqi = (int)lround(v);
-	if (getNum(cur, "\"pm2_5\":", &v))        out->pm25 = v;
-	if (getNum(cur, "\"pm10\":", &v))         out->pm10 = v;
-	if (getNum(cur, "\"grass_pollen\":", &v))   out->grass = v;
-	if (getNum(cur, "\"birch_pollen\":", &v))   out->birch = v;
-	if (getNum(cur, "\"alder_pollen\":", &v))   out->alder = v;
-	if (getNum(cur, "\"mugwort_pollen\":", &v)) out->mugwort = v;
+	if (jsonNum(cur, "\"european_aqi\":", &v)) out->eu_aqi = (int)lround(v);
+	if (jsonNum(cur, "\"pm2_5\":", &v))        out->pm25 = v;
+	if (jsonNum(cur, "\"pm10\":", &v))         out->pm10 = v;
+	if (jsonNum(cur, "\"grass_pollen\":", &v))   out->grass = v;
+	if (jsonNum(cur, "\"birch_pollen\":", &v))   out->birch = v;
+	if (jsonNum(cur, "\"alder_pollen\":", &v))   out->alder = v;
+	if (jsonNum(cur, "\"mugwort_pollen\":", &v)) out->mugwort = v;
 
 	free(body);
 	out->ok = true;
