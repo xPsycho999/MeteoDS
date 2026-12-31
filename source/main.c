@@ -536,9 +536,10 @@ int main(void) {
 		g_lang = lang;
 	} else {
 		City c;
-		if (!geoLocateByIP(&c)) { strcpy(c.name, "Berlin"); c.lat = 52.5200; c.lon = 13.4050; }
+		bool located = geoLocateByIP(&c);
+		if (!located) { strcpy(c.name, "Berlin"); c.lat = 52.5200; c.lon = 13.4050; }
 		st.cities[0] = c; st.nCities = 1; st.active = 0;
-		persist(&st);
+		if (located) persist(&st);     // else detect the location again next time
 	}
 
 	fetchActive(&st);
