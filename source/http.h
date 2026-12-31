@@ -12,7 +12,7 @@
 //
 // Handles chunked transfer-encoding (Open-Meteo always uses it) by de-chunking
 // the body before returning, and reads until the server closes the connection
-// (the request sends "Connection: close").
+// (the request sends "Connection: close"). A response that ends early is an error.
 //
 // Gives up with a negative error code after 15 s without progress, so a dead
 // connection cannot freeze the app.

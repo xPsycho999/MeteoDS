@@ -1,3 +1,4 @@
+#define _GNU_SOURCE   // strcasestr
 #include "http.h"
 #include "wifi.h"
 
@@ -27,6 +28,7 @@ enum {
 	HERR_SEND    = -13,
 	HERR_OOM     = -14,
 	HERR_TIMEOUT = -15,
+	HERR_PARTIAL = -16,
 	HERR_NOHDR   = -20,
 	HERR_STATUS  = -21,
 };
@@ -56,8 +58,9 @@ static int connectTimeout(int s, const struct sockaddr_in *sa) {
 }
 
 // Read the full raw HTTP response (headers + body) from host:80 path into a
-// malloc'd, NUL-terminated buffer. Reads until the peer closes the connection.
-static int rawGet(const char *host, const char *path, char **out, size_t *out_len) {
+// malloc'd, NUL-terminated buffer. Reads until the connection ends: *closed is
+// true when the server closed it, false when it broke.
+static int rawGet(const char *host, const char *path, char **out, size_t *out_len, bool *closed) {
 	struct hostent *he = gethostbyname(host);
 	if (!he || !he->h_addr_list || !he->h_addr_list[0]) return HERR_DNS;
 
@@ -118,7 +121,7 @@ static int rawGet(const char *host, const char *path, char **out, size_t *out_le
 			cothread_yield_irq(IRQ_VBLANK);
 			continue;
 		}
-		if (r <= 0) break;          // 0 = closed, <0 = error/done
+		if (r <= 0) { *closed = (r == 0); break; }
 		len += (size_t)r;
 		waited = 0;
 	}
@@ -150,7 +153,8 @@ static int httpGetOnce(const char *url, char **out, size_t *out_len) {
 
 	char  *raw    = NULL;
 	size_t rawlen = 0;
-	int rc = rawGet(host, path, &raw, &rawlen);
+	bool   closed = false;
+	int rc = rawGet(host, path, &raw, &rawlen, &closed);
 	if (rc != 0) return rc;
 
 	// --- split headers / body at the blank line ---
@@ -169,6 +173,7 @@ static int httpGetOnce(const char *url, char **out, size_t *out_len) {
 
 	char  *result;
 	size_t resultlen;
+	bool   complete = false;
 
 	if (chunked) {
 		result = (char *)malloc(bodylen + 1);
@@ -179,10 +184,12 @@ static int httpGetOnce(const char *url, char **out, size_t *out_len) {
 		while (c < end) {
 			char *nl = strstr(c, "\r\n");        // end of the chunk-size line
 			if (!nl) break;
-			long sz = strtol(c, NULL, 16);       // hex chunk size
+			char *szend;
+			long sz = strtol(c, &szend, 16);     // hex chunk size
+			if (szend == c || sz < 0) break;
 			c = nl + 2;
-			if (sz <= 0) break;                  // 0 = final chunk
-			if (c + sz > end) sz = (long)(end - c);
+			if (sz == 0) { complete = true; break; } // final chunk
+			if (sz > end - c) break;
 			memcpy(result + o, c, (size_t)sz);
 			o += (size_t)sz;
 			c += sz;
@@ -196,9 +203,13 @@ static int httpGetOnce(const char *url, char **out, size_t *out_len) {
 		memcpy(result, body, bodylen);
 		result[bodylen] = '\0';
 		resultlen = bodylen;
+		// Without a length, only the server's close marks the end of the body.
+		const char *cl = strcasestr(raw, "\r\nContent-Length:");
+		complete = cl ? bodylen >= strtoul(cl + 17, NULL, 10) : closed;
 	}
 
 	free(raw);
+	if (!complete) { free(result); return HERR_PARTIAL; }
 	*out = result;
 	if (out_len) *out_len = resultlen;
 	return 0;
@@ -216,7 +227,8 @@ int httpGet(const char *url, char **out, size_t *out_len) {
 		if ((reconnect || !wifiConnected()) && !wifiConnect()) return HTTP_ERR_NOWIFI;
 
 		rc = httpGetOnce(url, out, out_len);
-		if (rc != HERR_DNS && rc != HERR_CONNECT && rc != HERR_SEND && rc != HERR_TIMEOUT)
+		if (rc != HERR_DNS && rc != HERR_CONNECT && rc != HERR_SEND && rc != HERR_TIMEOUT &&
+		    rc != HERR_PARTIAL)
 			break;
 	}
 	return rc;
