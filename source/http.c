@@ -160,8 +160,8 @@ static int httpGetOnce(const char *url, char **out, size_t *out_len) {
 	char  *body    = hdrend + 4;
 	size_t bodylen = rawlen - (size_t)(body - raw);
 
-	// basic status check: expect "HTTP/1.x 200"
-	if (!strstr(raw, " 200")) { free(raw); return HERR_STATUS; }
+	// expect "HTTP/1.x 200" at the very start, not a 200 in some other header
+	if (strncmp(raw, "HTTP/1.", 7) != 0 || strncmp(raw + 8, " 200", 4) != 0) { free(raw); return HERR_STATUS; }
 
 	// chunked transfer-encoding? (Open-Meteo always uses it). The value is
 	// lower-case "chunked"; we only searched the (NUL-terminated) headers.
